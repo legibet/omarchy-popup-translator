@@ -27,9 +27,9 @@ Copy text, then left-click the translation icon in the top bar to translate the 
 
 ## Settings
 
-Right-click the translation icon to choose the target language and provider. Bing works without configuration. AI supports OpenAI and OpenAI-compatible providers.
+Right-click the translation icon to choose the target language and provider. Bing and TranSmart work without configuration. DeepL needs an API key. AI supports OpenAI and OpenAI-compatible providers.
 
-API keys are stored locally with owner-only permissions and sent only to the Base URL they were saved for.
+API keys are stored locally with owner-only permissions. An AI key is sent only to the Base URL it was saved for.
 
 ## Remove
 

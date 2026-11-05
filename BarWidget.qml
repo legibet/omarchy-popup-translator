@@ -14,7 +14,7 @@ Panel {
   property string selectedTargetLanguage: "zh-CN"
   property string selectedAiBaseUrl: "https://api.openai.com/v1"
   property string selectedAiModel: "gpt-5.6"
-  property bool apiKeyConfigured: false
+  property var apiKeys: ({})
   property string apiKeyAction: "keep"
   property string loadStdout: ""
   property string loadStderr: ""
@@ -44,6 +44,8 @@ Panel {
   readonly property string translatorCommand: decodeURIComponent(
     String(Qt.resolvedUrl("bin/popup-translator")).replace(/^file:\/\//, ""))
   readonly property bool aiSelected: selectedProvider === "ai"
+  readonly property bool apiKeySelected: aiSelected || selectedProvider === "deepl"
+  readonly property bool apiKeyConfigured: apiKeys[selectedProvider] === true
   readonly property bool canSave: !loading && !saving
     && (!aiSelected
       || (selectedAiBaseUrl.trim() !== "" && selectedAiModel.trim() !== ""))
@@ -59,7 +61,8 @@ Panel {
   }
 
   function restoreForm(values) {
-    selectedProvider = values.provider === "ai" ? "ai" : "bing"
+    selectedProvider = ["bing", "transmart", "deepl", "ai"].indexOf(values.provider) >= 0
+      ? values.provider : "bing"
     selectedTargetLanguage = targetLanguageOptions.some(function(option) {
       return option.value === values.targetLanguage
     }) ? values.targetLanguage : "zh-CN"
@@ -82,7 +85,7 @@ Panel {
     try {
       var values = JSON.parse(loadStdout)
       restoreForm(values)
-      apiKeyConfigured = values.apiKeyConfigured === true
+      apiKeys = values.apiKeys || ({})
       apiKeyAction = "keep"
       apiKeyField.text = ""
     } catch (e) {
@@ -118,7 +121,7 @@ Panel {
       return
     }
 
-    apiKeyConfigured = result.apiKeyConfigured === true
+    apiKeys = result.apiKeys || ({})
     apiKeyField.text = ""
     apiKeyAction = "keep"
     saved = true
@@ -300,6 +303,8 @@ Panel {
               value: root.selectedProvider
               options: [
                 { value: "bing", label: "Bing" },
+                { value: "transmart", label: "TranSmart" },
+                { value: "deepl", label: "DeepL" },
                 { value: "ai", label: "AI (OpenAI-compatible)" }
               ]
               foreground: root.foreground
@@ -307,6 +312,8 @@ Panel {
               enabled: !root.loading && !root.saving
               onChanged: function(value) {
                 root.selectedProvider = value
+                apiKeyField.text = ""
+                root.apiKeyAction = "keep"
                 root.saved = false
               }
             }
@@ -359,6 +366,12 @@ Panel {
                   root.saved = false
                 }
               }
+            }
+
+            Column {
+              visible: root.apiKeySelected
+              width: parent.width
+              spacing: Style.space(8)
 
               Text {
                 width: parent.width
@@ -373,7 +386,8 @@ Panel {
                 width: parent.width
                 password: true
                 maximumLength: 8192
-                placeholderText: root.apiKeyConfigured ? "Replace stored API key" : "API key (optional)"
+                placeholderText: root.apiKeyConfigured ? "Replace stored API key"
+                  : root.aiSelected ? "API key (optional)" : "API key"
                 foreground: root.foreground
                 enabled: !root.loading && !root.saving
                 onTextEdited: {

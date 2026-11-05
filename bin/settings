@@ -45,7 +45,11 @@ widget_settings() {
 
     first(.bar.layout[]?[]? | select(.id? == $id)) // {}
     | {
-        provider: (if .provider == "ai" then "ai" else "bing" end),
+        provider: (
+          .provider as $provider
+          | if ["bing", "transmart", "deepl", "ai"] | index($provider)
+            then $provider else "bing" end
+        ),
         targetLanguage: (
           .targetLanguage as $target
           | if ["zh-CN", "en", "ja", "ko", "fr", "de", "es"] | index($target)
@@ -57,104 +61,88 @@ widget_settings() {
   ' <<<"$config" 2>/dev/null
 }
 
+# Print the stored credentials as {ai?: {baseUrl, apiKey}, deepl?: {apiKey}}.
 read_credentials() {
-  local credentials
-
-  [[ -d $config_dir && ! -L $config_dir ]] || return 1
-  [[ -f $credentials_file && ! -L $credentials_file ]] || return 1
-  credentials="$(read_limited_file "$credentials_file" "$credentials_limit_bytes")" || return 1
-  jq -e \
-    --argjson baseUrlLimit "$base_url_limit_bytes" \
-    --argjson keyLimit "$api_key_limit_bytes" '
-    type == "object"
-    and (.baseUrl | type == "string" and utf8bytelength <= $baseUrlLimit)
-    and (.apiKey
-      | type == "string"
-      and length > 0
-      and utf8bytelength <= $keyLimit
-      and (test("[\\r\\n]") | not))
-  ' <<<"$credentials" >/dev/null 2>&1 || return 1
-  printf '%s' "$credentials"
-}
-
-api_key_configured() {
-  local base_url="${1%/}"
-  local credentials
+  local credentials='{}'
 
   if [[ -s $credentials_file ]]; then
-    credentials="$(read_credentials)" || return 1
-    if [[ $(jq -r '.baseUrl' <<<"$credentials") == "$base_url" ]]; then
-      printf '%s' true
-    else
-      printf '%s' false
-    fi
-    return
+    [[ -d $config_dir && ! -L $config_dir && -f $credentials_file && ! -L $credentials_file ]] \
+      || return 1
+    credentials="$(read_limited_file "$credentials_file" "$credentials_limit_bytes")" || return 1
   fi
 
-  printf '%s' false
+  jq -ce \
+    --argjson baseUrlLimit "$base_url_limit_bytes" \
+    --argjson keyLimit "$api_key_limit_bytes" '
+    def api_key:
+      type == "string"
+      and length > 0
+      and utf8bytelength <= $keyLimit
+      and (test("[\\r\\n]") | not);
+
+    select(type == "object"
+      and (.ai == null
+        or (.ai | type == "object"
+          and (.baseUrl | type == "string" and utf8bytelength <= $baseUrlLimit)
+          and (.apiKey | api_key)))
+      and (.deepl == null
+        or (.deepl | type == "object" and (.apiKey | api_key))))
+    | {ai, deepl}
+    | with_entries(select(.value != null))
+  ' <<<"$credentials" 2>/dev/null
 }
 
-show_settings() {
-  local settings configured
-  settings="$(widget_settings)" \
-    || fail "Omarchy Shell configuration is invalid or exceeds the 1 MiB limit."
-  configured="$(api_key_configured "$(jq -r '.aiBaseUrl' <<<"$settings")")" \
-    || fail "Credentials are invalid or exceed the 16 KiB limit."
-
-  jq -cn --argjson settings "$settings" --argjson apiKeyConfigured "$configured" \
-    '$settings + {apiKeyConfigured: $apiKeyConfigured}'
-}
-
-save_credentials() {
-  local action="$1"
-  local base_url="$2"
-  local api_key="$3"
-  local credentials stored_base_url=""
+write_credentials() {
+  local credentials="$1"
 
   if [[ -e $config_dir || -L $config_dir ]]; then
     [[ -d $config_dir && ! -L $config_dir ]] \
       || fail "Credentials directory must be a regular directory."
   fi
 
-  case "$action" in
-    keep)
-      if [[ -s $credentials_file ]]; then
-        credentials="$(read_credentials)" \
-          || fail "Credentials are invalid or exceed the 16 KiB limit."
-        stored_base_url="$(jq -r '.baseUrl' <<<"$credentials")"
-        [[ $stored_base_url == "$base_url" ]] || rm -f -- "$credentials_file"
-      fi
-      ;;
-    set)
-      if [[ ! -e $config_dir ]]; then
-        mkdir -m 700 -- "$config_dir"
-      fi
-      chmod 700 -- "$config_dir"
+  if [[ $credentials == '{}' ]]; then
+    rm -f -- "$credentials_file"
+    return
+  fi
 
-      if [[ -e $credentials_file || -L $credentials_file ]]; then
-        [[ -f $credentials_file && ! -L $credentials_file ]] \
-          || fail "Credentials path must be a regular file."
-      fi
+  [[ -e $config_dir ]] || mkdir -m 700 -- "$config_dir"
+  chmod 700 -- "$config_dir"
+  if [[ -e $credentials_file || -L $credentials_file ]]; then
+    [[ -f $credentials_file && ! -L $credentials_file ]] \
+      || fail "Credentials path must be a regular file."
+  fi
 
-      (
-        local temp_file
-        umask 077
-        temp_file="$(mktemp "$config_dir/.credentials.XXXXXX")"
-        trap 'rm -f -- "$temp_file"' EXIT
-        jq -cn --arg baseUrl "$base_url" --arg apiKey "$api_key" \
-          '{baseUrl: $baseUrl, apiKey: $apiKey}' >"$temp_file"
-        mv -T -- "$temp_file" "$credentials_file"
-        trap - EXIT
-      )
-      ;;
-    clear)
-      rm -f -- "$credentials_file"
-      ;;
-  esac
+  (
+    local temp_file
+    umask 077
+    temp_file="$(mktemp "$config_dir/.credentials.XXXXXX")"
+    trap 'rm -f -- "$temp_file"' EXIT
+    printf '%s\n' "$credentials" >"$temp_file"
+    mv -T -- "$temp_file" "$credentials_file"
+    trap - EXIT
+  )
+}
+
+# Which providers have a usable key. An AI key only counts for the Base URL it was saved for.
+configured_api_keys() {
+  jq -c --arg baseUrl "$2" '{ai: (.ai.baseUrl == $baseUrl), deepl: (.deepl != null)}' <<<"$1"
+}
+
+show_settings() {
+  local settings credentials
+  settings="$(widget_settings)" \
+    || fail "Omarchy Shell configuration is invalid or exceeds the 1 MiB limit."
+  credentials="$(read_credentials)" \
+    || fail "Credentials are invalid or exceed the 16 KiB limit."
+
+  jq -cn \
+    --argjson settings "$settings" \
+    --argjson apiKeys "$(configured_api_keys "$credentials" "$(jq -r '.aiBaseUrl' <<<"$settings")")" \
+    '$settings + {apiKeys: $apiKeys}'
 }
 
 apply_settings() {
-  local payload provider target_language base_url model api_key_action api_key configured
+  local payload provider target_language base_url model api_key_action api_key credentials
   local https_url=false loopback_http=false
   local LC_ALL=C
 
@@ -177,7 +165,10 @@ apply_settings() {
   [[ $base_url =~ ^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$) ]] \
     && loopback_http=true
 
-  [[ $provider == bing || $provider == ai ]] || fail "Unknown provider."
+  case "$provider" in
+    bing | transmart | deepl | ai) ;;
+    *) fail "Unknown provider." ;;
+  esac
   case "$target_language" in
     zh-CN | en | ja | ko | fr | de | es) ;;
     *) fail "Unknown target language." ;;
@@ -188,31 +179,41 @@ apply_settings() {
     fi
     [[ $model =~ ^[^[:space:]]+$ ]] || fail "Model must not contain spaces."
   fi
-  [[ $api_key_action == keep || $api_key_action == set || $api_key_action == clear ]] \
-    || fail "Unknown API key action."
+  case "$api_key_action" in
+    keep) ;;
+    set | clear)
+      [[ $provider == ai || $provider == deepl ]] || fail "This provider does not use an API key."
+      ;;
+    *) fail "Unknown API key action." ;;
+  esac
   if [[ $api_key_action == set ]]; then
     [[ -n $api_key && $api_key != *$'\r'* && $api_key != *$'\n'* ]] \
       || fail "API key is empty or contains a line break."
+    [[ $provider != ai ]] || $https_url || fail "API keys require an HTTPS Base URL."
   fi
-  if [[ $api_key_action == set ]] && ! $https_url; then
-    fail "API keys require an HTTPS Base URL."
-  fi
-  if [[ $api_key_action == keep ]] && ! $https_url; then
-    configured="$(api_key_configured "$base_url")" \
-      || fail "Credentials are invalid or exceed the 16 KiB limit."
-    [[ $configured == false ]] || fail "API keys require an HTTPS Base URL."
-  fi
+
+  credentials="$(read_credentials)" \
+    || fail "Credentials are invalid or exceed the 16 KiB limit."
+  credentials="$(jq -c \
+    --arg provider "$provider" \
+    --arg action "$api_key_action" \
+    --arg apiKey "$api_key" \
+    --arg baseUrl "$base_url" '
+    if .ai.baseUrl != $baseUrl then del(.ai) else . end
+    | if $action == "set" and $provider == "ai" then .ai = {baseUrl: $baseUrl, apiKey: $apiKey}
+      elif $action == "set" then .[$provider] = {apiKey: $apiKey}
+      elif $action == "clear" then del(.[$provider])
+      else . end
+  ' <<<"$credentials")"
 
   omarchy bar set "$plugin_id" provider "$provider" >/dev/null
   omarchy bar set "$plugin_id" targetLanguage "$target_language" >/dev/null
   omarchy bar set "$plugin_id" aiBaseUrl "$base_url" >/dev/null
   omarchy bar set "$plugin_id" aiModel "$model" >/dev/null
-  save_credentials "$api_key_action" "$base_url" "$api_key"
+  write_credentials "$credentials"
 
-  configured="$(api_key_configured "$base_url")" \
-    || fail "Credentials are invalid or exceed the 16 KiB limit."
-  jq -cn --argjson apiKeyConfigured "$configured" \
-    '{ok: true, apiKeyConfigured: $apiKeyConfigured}'
+  jq -cn --argjson apiKeys "$(configured_api_keys "$credentials" "$base_url")" \
+    '{ok: true, apiKeys: $apiKeys}'
 }
 
 case "${1:-}" in
