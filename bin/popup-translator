@@ -98,13 +98,7 @@ load_settings() {
       if type == "string" and utf8bytelength <= $limit and test("^[^[:space:]]+$")
       then . else $fallback end;
 
-    [
-      (.bar.layout.left // [])[],
-      (.bar.layout.center // [])[],
-      (.bar.layout.right // [])[]
-    ]
-    | map(select(.id == $id))
-    | first // {}
+    first(.bar.layout[]?[]? | select(.id? == $id)) // {}
     | (if .provider == "ai" then "ai" else "bing" end),
       (.targetLanguage as $target
         | if ["zh-CN", "en", "ja", "ko", "fr", "de", "es"] | index($target)

@@ -43,13 +43,7 @@ widget_settings() {
     def bounded_string($limit; $fallback):
       if type == "string" and utf8bytelength <= $limit then . else $fallback end;
 
-    [
-      (.bar.layout.left // [])[],
-      (.bar.layout.center // [])[],
-      (.bar.layout.right // [])[]
-    ]
-    | map(select(.id == $id))
-    | first // {}
+    first(.bar.layout[]?[]? | select(.id? == $id)) // {}
     | {
         provider: (if .provider == "ai" then "ai" else "bing" end),
         targetLanguage: (
