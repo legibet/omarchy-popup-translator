@@ -194,14 +194,14 @@ apply_settings() {
 
   credentials="$(read_credentials)" \
     || fail "Credentials are invalid or exceed the 16 KiB limit."
-  credentials="$(jq -c \
+  # The key goes through the environment because other users can read process arguments.
+  credentials="$(API_KEY="$api_key" jq -c \
     --arg provider "$provider" \
     --arg action "$api_key_action" \
-    --arg apiKey "$api_key" \
     --arg baseUrl "$base_url" '
     if .ai.baseUrl != $baseUrl then del(.ai) else . end
-    | if $action == "set" and $provider == "ai" then .ai = {baseUrl: $baseUrl, apiKey: $apiKey}
-      elif $action == "set" then .[$provider] = {apiKey: $apiKey}
+    | if $action == "set" and $provider == "ai" then .ai = {baseUrl: $baseUrl, apiKey: $ENV.API_KEY}
+      elif $action == "set" then .[$provider] = {apiKey: $ENV.API_KEY}
       elif $action == "clear" then del(.[$provider])
       else . end
   ' <<<"$credentials")"

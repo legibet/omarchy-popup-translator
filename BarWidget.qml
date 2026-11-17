@@ -16,6 +16,7 @@ Panel {
   property string selectedAiModel: "gpt-5.6"
   property var apiKeys: ({})
   property string apiKeyAction: "keep"
+  property string apiKeyInput: ""
   property string loadStdout: ""
   property string loadStderr: ""
   property string saveStdout: ""
@@ -68,11 +69,6 @@ Panel {
     }) ? values.targetLanguage : "zh-CN"
     selectedAiBaseUrl = String(values.aiBaseUrl || "https://api.openai.com/v1")
     selectedAiModel = String(values.aiModel || "gpt-5.6")
-
-    providerDropdown.value = selectedProvider
-    targetLanguageDropdown.value = selectedTargetLanguage
-    baseUrlField.text = selectedAiBaseUrl
-    modelField.text = selectedAiModel
   }
 
   function finishLoad(exitCode) {
@@ -86,8 +82,7 @@ Panel {
       var values = JSON.parse(loadStdout)
       restoreForm(values)
       apiKeys = values.apiKeys || ({})
-      apiKeyAction = "keep"
-      apiKeyField.text = ""
+      discardApiKeyInput()
     } catch (e) {
       errorText = "Settings returned invalid data."
     }
@@ -107,7 +102,7 @@ Panel {
       aiBaseUrl: selectedAiBaseUrl.trim(),
       aiModel: selectedAiModel.trim(),
       apiKeyAction: apiKeyAction,
-      apiKey: apiKeyAction === "set" ? apiKeyField.text.trim() : ""
+      apiKey: apiKeyAction === "set" ? apiKeyInput.trim() : ""
     })
     saveProcess.running = true
   }
@@ -122,15 +117,18 @@ Panel {
     }
 
     apiKeys = result.apiKeys || ({})
-    apiKeyField.text = ""
-    apiKeyAction = "keep"
+    discardApiKeyInput()
     saved = true
+  }
+
+  function discardApiKeyInput() {
+    apiKeyInput = ""
+    apiKeyAction = "keep"
   }
 
   function scrubSecret() {
     pendingPayload = ""
-    apiKeyField.text = ""
-    apiKeyAction = "keep"
+    discardApiKeyInput()
     saved = false
   }
 
@@ -218,7 +216,7 @@ Panel {
     open: root.opened
     focusTarget: panelFocus
     contentWidth: settingsPanel.fittedContentWidth(Style.space(360))
-    contentHeight: settingsPanel.fittedContentHeight(settingsColumn.implicitHeight, Style.space(560))
+    contentHeight: settingsPanel.fittedContentHeight(formLoader.item ? formLoader.item.contentHeight : 0, Style.space(560))
 
     Item {
       id: panelFocus
@@ -226,247 +224,251 @@ Panel {
       focus: true
       Keys.onEscapePressed: root.close()
 
-      Flickable {
+      // Qt text fields can block on a foreign clipboard owner while they exist,
+      // so the form is built only while the panel is shown.
+      Loader {
+        id: formLoader
         anchors.fill: parent
-        contentWidth: width
-        contentHeight: settingsColumn.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
-        flickableDirection: Flickable.VerticalFlick
-        interactive: contentHeight > height
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        active: settingsPanel.visible
 
-        Column {
-          id: settingsColumn
-          width: parent.width
-          spacing: Style.space(12)
-
-          Text {
-            width: parent.width
-            text: "Popup Translator"
-            color: root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.heading
-            font.bold: true
-          }
-
-          PanelSeparator {
-            width: parent.width
-            foreground: root.foreground
-          }
+        sourceComponent: Flickable {
+          anchors.fill: parent
+          contentWidth: width
+          contentHeight: settingsColumn.implicitHeight
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+          flickableDirection: Flickable.VerticalFlick
+          interactive: contentHeight > height
+          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
           Column {
+            id: settingsColumn
             width: parent.width
-            spacing: Style.space(8)
+            spacing: Style.space(12)
 
-            PanelSectionHeader {
-              text: "LANGUAGE"
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-            }
-
-            Dropdown {
-              id: targetLanguageDropdown
+            Text {
               width: parent.width
-              label: "Target language"
-              value: root.selectedTargetLanguage
-              options: root.targetLanguageOptions
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              enabled: !root.loading && !root.saving
-              onChanged: function(value) {
-                root.selectedTargetLanguage = value
-                root.saved = false
-              }
-            }
-          }
-
-          PanelSeparator {
-            width: parent.width
-            foreground: root.foreground
-          }
-
-          Column {
-            width: parent.width
-            spacing: Style.space(8)
-
-            PanelSectionHeader {
-              text: "PROVIDER"
-              foreground: root.foreground
-              fontFamily: root.fontFamily
+              text: "Popup Translator"
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.heading
+              font.bold: true
             }
 
-            Dropdown {
-              id: providerDropdown
+            PanelSeparator {
               width: parent.width
-              label: "Translation provider"
-              value: root.selectedProvider
-              options: [
-                { value: "bing", label: "Bing" },
-                { value: "transmart", label: "TranSmart" },
-                { value: "deepl", label: "DeepL" },
-                { value: "ai", label: "AI (OpenAI-compatible)" }
-              ]
               foreground: root.foreground
-              fontFamily: root.fontFamily
-              enabled: !root.loading && !root.saving
-              onChanged: function(value) {
-                root.selectedProvider = value
-                apiKeyField.text = ""
-                root.apiKeyAction = "keep"
-                root.saved = false
-              }
             }
 
             Column {
-              visible: root.aiSelected
               width: parent.width
               spacing: Style.space(8)
 
-              Text {
-                width: parent.width
-                text: "Base URL"
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-              }
-
-              TextField {
-                id: baseUrlField
-                width: parent.width
-                text: root.selectedAiBaseUrl
-                maximumLength: 2048
-                placeholderText: "https://api.openai.com/v1"
+              PanelSectionHeader {
+                text: "LANGUAGE"
                 foreground: root.foreground
-                enabled: !root.loading && !root.saving
-                onTextEdited: {
-                  root.selectedAiBaseUrl = text
-                  root.saved = false
-                }
+                fontFamily: root.fontFamily
               }
 
-              Text {
+              Dropdown {
                 width: parent.width
-                text: "Model"
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-              }
-
-              TextField {
-                id: modelField
-                width: parent.width
-                text: root.selectedAiModel
-                maximumLength: 256
-                placeholderText: "gpt-5.6"
+                label: "Target language"
+                value: root.selectedTargetLanguage
+                options: root.targetLanguageOptions
                 foreground: root.foreground
+                fontFamily: root.fontFamily
                 enabled: !root.loading && !root.saving
-                onTextEdited: {
-                  root.selectedAiModel = text
+                onChanged: function(value) {
+                  root.selectedTargetLanguage = value
                   root.saved = false
                 }
               }
             }
 
+            PanelSeparator {
+              width: parent.width
+              foreground: root.foreground
+            }
+
             Column {
-              visible: root.apiKeySelected
               width: parent.width
               spacing: Style.space(8)
 
-              Text {
-                width: parent.width
-                text: "API key"
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
+              PanelSectionHeader {
+                text: "PROVIDER"
+                foreground: root.foreground
+                fontFamily: root.fontFamily
               }
 
-              TextField {
-                id: apiKeyField
+              Dropdown {
                 width: parent.width
-                password: true
-                maximumLength: 8192
-                placeholderText: root.apiKeyConfigured ? "Replace stored API key"
-                  : root.aiSelected ? "API key (optional)" : "API key"
+                label: "Translation provider"
+                value: root.selectedProvider
+                options: [
+                  { value: "bing", label: "Bing" },
+                  { value: "transmart", label: "TranSmart" },
+                  { value: "deepl", label: "DeepL" },
+                  { value: "ai", label: "AI (OpenAI-compatible)" }
+                ]
                 foreground: root.foreground
+                fontFamily: root.fontFamily
                 enabled: !root.loading && !root.saving
-                onTextEdited: {
-                  root.apiKeyAction = text.trim() === "" ? "keep" : "set"
+                onChanged: function(value) {
+                  root.selectedProvider = value
+                  root.discardApiKeyInput()
                   root.saved = false
                 }
               }
 
-              Item {
+              Column {
+                visible: root.aiSelected
                 width: parent.width
-                height: Math.max(apiKeyStatus.implicitHeight, removeKeyButton.visible ? removeKeyButton.implicitHeight : 0)
+                spacing: Style.space(8)
 
                 Text {
-                  id: apiKeyStatus
-                  anchors.left: parent.left
-                  anchors.right: removeKeyButton.visible ? removeKeyButton.left : parent.right
-                  anchors.rightMargin: removeKeyButton.visible ? Style.space(8) : 0
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: root.apiKeyStatus()
+                  width: parent.width
+                  text: "Base URL"
                   color: root.dim
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
-                  wrapMode: Text.WordWrap
                 }
 
-                Button {
-                  id: removeKeyButton
-                  visible: root.apiKeyConfigured && root.apiKeyAction !== "clear"
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  text: "Remove"
+                TextField {
+                  width: parent.width
+                  text: root.selectedAiBaseUrl
+                  maximumLength: 2048
+                  placeholderText: "https://api.openai.com/v1"
                   foreground: root.foreground
-                  fontFamily: root.fontFamily
-                  focusable: true
-                  enabled: !root.saving
-                  onClicked: {
-                    apiKeyField.text = ""
-                    root.apiKeyAction = "clear"
+                  enabled: !root.loading && !root.saving
+                  onTextEdited: {
+                    root.selectedAiBaseUrl = text
+                    root.saved = false
+                  }
+                }
+
+                Text {
+                  width: parent.width
+                  text: "Model"
+                  color: root.dim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                }
+
+                TextField {
+                  width: parent.width
+                  text: root.selectedAiModel
+                  maximumLength: 256
+                  placeholderText: "gpt-5.6"
+                  foreground: root.foreground
+                  enabled: !root.loading && !root.saving
+                  onTextEdited: {
+                    root.selectedAiModel = text
                     root.saved = false
                   }
                 }
               }
+
+              Column {
+                visible: root.apiKeySelected
+                width: parent.width
+                spacing: Style.space(8)
+
+                Text {
+                  width: parent.width
+                  text: "API key"
+                  color: root.dim
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                }
+
+                TextField {
+                  width: parent.width
+                  text: root.apiKeyInput
+                  password: true
+                  maximumLength: 8192
+                  placeholderText: root.apiKeyConfigured ? "Replace stored API key"
+                    : root.aiSelected ? "API key (optional)" : "API key"
+                  foreground: root.foreground
+                  enabled: !root.loading && !root.saving
+                  onTextEdited: {
+                    root.apiKeyInput = text
+                    root.apiKeyAction = text.trim() === "" ? "keep" : "set"
+                    root.saved = false
+                  }
+                }
+
+                Item {
+                  width: parent.width
+                  height: Math.max(apiKeyStatus.implicitHeight, removeKeyButton.visible ? removeKeyButton.implicitHeight : 0)
+
+                  Text {
+                    id: apiKeyStatus
+                    anchors.left: parent.left
+                    anchors.right: removeKeyButton.visible ? removeKeyButton.left : parent.right
+                    anchors.rightMargin: removeKeyButton.visible ? Style.space(8) : 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.apiKeyStatus()
+                    color: root.dim
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                    wrapMode: Text.WordWrap
+                  }
+
+                  Button {
+                    id: removeKeyButton
+                    visible: root.apiKeyConfigured && root.apiKeyAction !== "clear"
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Remove"
+                    foreground: root.foreground
+                    fontFamily: root.fontFamily
+                    focusable: true
+                    enabled: !root.saving
+                    onClicked: {
+                      root.apiKeyInput = ""
+                      root.apiKeyAction = "clear"
+                      root.saved = false
+                    }
+                  }
+                }
+              }
             }
-          }
 
-          Text {
-            visible: root.errorText !== ""
-            width: parent.width
-            text: root.errorText
-            textFormat: Text.PlainText
-            color: Color.urgent
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.bodySmall
-            wrapMode: Text.WordWrap
-          }
-
-          Item {
-            width: parent.width
-            height: saveButton.implicitHeight
-
-            TextMetrics {
-              id: savedLabelMetrics
-              text: "Saved"
+            Text {
+              visible: root.errorText !== ""
+              width: parent.width
+              text: root.errorText
+              textFormat: Text.PlainText
+              color: Color.urgent
               font.family: root.fontFamily
-              font.pixelSize: Style.font.body
+              font.pixelSize: Style.font.bodySmall
+              wrapMode: Text.WordWrap
             }
 
-            Button {
-              id: saveButton
-              anchors.right: parent.right
-              width: Math.ceil(savedLabelMetrics.advanceWidth)
-                + horizontalPadding * 2 + _reservedBorderLeft + _reservedBorderRight
-              text: root.saved ? "Saved" : "Save"
-              bordered: true
-              focusable: true
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              enabled: root.canSave && !root.saved
-              onClicked: root.saveSettings()
+            Item {
+              width: parent.width
+              height: saveButton.implicitHeight
+
+              TextMetrics {
+                id: savedLabelMetrics
+                text: "Saved"
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+              }
+
+              Button {
+                id: saveButton
+                anchors.right: parent.right
+                width: Math.ceil(savedLabelMetrics.advanceWidth)
+                  + horizontalPadding * 2 + _reservedBorderLeft + _reservedBorderRight
+                text: root.saved ? "Saved" : "Save"
+                bordered: true
+                focusable: true
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                enabled: root.canSave && !root.saved
+                onClicked: root.saveSettings()
+              }
             }
           }
         }
