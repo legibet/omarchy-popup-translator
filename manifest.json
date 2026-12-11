@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.legibet.popup-translator",
   "name": "Popup Translator",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "legibet",
   "license": "MIT",
   "description": "Translate highlighted Wayland text in a popup with a keyboard shortcut",

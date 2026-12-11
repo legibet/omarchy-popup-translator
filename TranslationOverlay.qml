@@ -157,7 +157,7 @@ Item {
 
   function copyTranslation() {
     if (!translation) return
-    Quickshell.execDetached(["wl-copy", "--", translation])
+    Quickshell.clipboardText = translation
     copied = true
     copiedReset.restart()
     remainingMs = Math.max(remainingMs, 4000)
