@@ -5,6 +5,7 @@ import QtQuick.Controls as Controls
 import Quickshell
 import Quickshell.Wayland
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 Item {
@@ -240,8 +241,8 @@ Item {
           belowY + height <= panel.height - root.reservedBottom - Style.gapsOut ? belowY : aboveY,
           maxY)))
 
-        color: Color.popups.background
-        borderSpec: Border.surfaceSpec("popups", "border", Color.popups.border, Math.max(1, Style.space(2)))
+        color: Commons.Color.popups.background
+        borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
         radius: Style.cornerRadius
         padding: root.cardPadding
         opacity: root.opened ? 1 : 0
@@ -274,7 +275,7 @@ Item {
 
               Text {
                 text: "󰗊"
-                color: Color.accent
+                color: Commons.Color.accent
                 font.family: Style.font.family
                 font.pixelSize: Style.font.icon
                 anchors.verticalCenter: parent.verticalCenter
@@ -282,7 +283,7 @@ Item {
 
               Text {
                 text: "Translate"
-                color: Color.popups.text
+                color: Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.title
                 font.bold: true
@@ -293,7 +294,7 @@ Item {
                 visible: root.direction !== ""
                 text: "·  " + root.direction
                 textFormat: Text.PlainText
-                color: Color.popups.text
+                color: Commons.Color.popups.text
                 opacity: 0.48
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
@@ -307,7 +308,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               iconText: ""
               tooltipText: "Close"
-              foreground: Color.popups.text
+              foreground: Commons.Color.popups.text
               horizontalPadding: Style.space(7)
               verticalPadding: Style.space(5)
               onClicked: root.dismiss()
@@ -319,7 +320,7 @@ Item {
             width: parent.width
             text: root.sourceText
             textFormat: Text.PlainText
-            color: Color.popups.text
+            color: Commons.Color.popups.text
             opacity: 0.62
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
@@ -331,7 +332,7 @@ Item {
           PanelSeparator {
             id: divider
             width: parent.width
-            foreground: Color.popups.text
+            foreground: Commons.Color.popups.text
           }
 
           Row {
@@ -344,13 +345,13 @@ Item {
               width: Style.space(7)
               height: width
               radius: width / 2
-              color: Color.accent
+              color: Commons.Color.accent
               anchors.verticalCenter: parent.verticalCenter
             }
 
             Text {
               text: "Translating…"
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               opacity: 0.68
               font.family: Style.font.family
               font.pixelSize: Style.font.body
@@ -379,7 +380,7 @@ Item {
               width: translationView.width - (translationView.interactive ? Style.space(10) : 0)
               text: root.translation
               textFormat: Text.PlainText
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               font.family: Style.font.family
               font.pixelSize: Style.font.heading
               lineHeight: 1.18
@@ -392,7 +393,7 @@ Item {
             width: parent.width
             text: root.errorText
             textFormat: Text.PlainText
-            color: Color.urgent
+            color: Commons.Color.urgent
             font.family: Style.font.family
             font.pixelSize: Style.font.body
             lineHeight: 1.15
@@ -413,7 +414,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               text: root.provider
               textFormat: Text.PlainText
-              color: Color.popups.text
+              color: Commons.Color.popups.text
               opacity: 0.42
               font.family: Style.font.family
               font.pixelSize: Style.font.caption
@@ -426,7 +427,7 @@ Item {
               anchors.verticalCenter: parent.verticalCenter
               text: root.copied ? "Copied" : "Copy"
               iconText: root.copied ? "" : "󰆏"
-              foreground: root.copied ? Color.accent : Color.popups.text
+              foreground: root.copied ? Commons.Color.accent : Commons.Color.popups.text
               horizontalPadding: Style.space(9)
               verticalPadding: Style.space(5)
               onClicked: root.copyTranslation()
